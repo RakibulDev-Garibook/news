@@ -1,194 +1,50 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:news/common/app_colors.dart';
+import 'package:news/common/news_formatters.dart';
 import 'package:news/features/detail/detail_screen.dart';
+import 'package:news/model/news_model.dart';
+import 'package:news/core/news_controller.dart';
+import 'package:news/core/news_state.dart';
 
-import '../../common/app_colors.dart';
-
-class ExploreScreen extends StatefulWidget {
+class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key});
 
   @override
-  State<ExploreScreen> createState() => _ExploreScreenState();
+  ConsumerState<ExploreScreen> createState() => _ExploreScreenState();
 }
 
-class _ExploreScreenState extends State<ExploreScreen> {
-  static final DateTime _today = DateTime(2026, 12, 29);
-
-  /// `null` means show all dates (today + previous dates).
+class _ExploreScreenState extends ConsumerState<ExploreScreen> {
+  final TextEditingController _searchController = TextEditingController();
   DateTime? _selectedDate;
+  String _selectedCategory = 'All';
+  String _searchQuery = '';
 
-  static final List<_ExploreNewsItem> _allItems = [
-    // Current Date (Dec 29, 2026)
-    _ExploreNewsItem(
-      date: DateTime(2026, 12, 29),
-      dateLabel: 'Today',
-      imageUrl:
-          'https://images.unsplash.com/photo-1529107386315-e1a2ed48a620?auto=format&fit=crop&w=900&q=80',
-      title:
-          'A new wave of climate diplomacy reshapes global energy summits',
-      description:
-          'World leaders convened this morning to finalize accelerated clean-grid investment targets, focusing on cross-border renewable transmission lines.',
-      host: 'reuters.com',
-      avatarLetter: 'R',
-      avatarColor: const Color(0xFF1D4ED8),
-      category: 'World',
-    ),
-    _ExploreNewsItem(
-      date: DateTime(2026, 12, 29),
-      dateLabel: 'Today',
-      imageUrl:
-          'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=900&q=80',
-      title:
-          'Solid-state battery breakthroughs push EV range past 1,000 miles',
-      description:
-          'Next-generation electrolytes maintain 94% charging efficiency in sub-zero trials, opening the door for commercial electric vehicles by late 2027.',
-      host: 'techcrunch.com',
-      avatarLetter: 'T',
-      avatarColor: const Color(0xFF059669),
-      category: 'Technology',
-      bookmarked: true,
-    ),
-    // Previous Dates (Dec 28 - Dec 23, 2026)
-    _ExploreNewsItem(
-      date: DateTime(2026, 12, 28),
-      dateLabel: 'Dec 28',
-      imageUrl:
-          'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=900&q=80',
-      title:
-          'Global markets rally as central banks signal steady rate outlook',
-      description:
-          'Equity indices across Asia, Europe, and North America posted steady gains after policymakers highlighted balanced inflation metrics.',
-      host: 'bloomberg.com',
-      avatarLetter: 'B',
-      avatarColor: const Color(0xFFD97706),
-      category: 'Business',
-    ),
-    _ExploreNewsItem(
-      date: DateTime(2026, 12, 27),
-      dateLabel: 'Dec 27',
-      imageUrl:
-          'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=900&q=80',
-      title:
-          'Rapid blood screening detects early cardiac inflammation years ahead',
-      description:
-          'Clinical researchers unveiled a point-of-care assay capable of flagging subtle biomarker shifts long before traditional symptoms surface.',
-      host: 'statnews.com',
-      avatarLetter: 'S',
-      avatarColor: const Color(0xFF059669),
-      category: 'Health',
-      bookmarked: true,
-    ),
-    _ExploreNewsItem(
-      date: DateTime(2026, 12, 27),
-      dateLabel: 'Dec 27',
-      imageUrl: 'None',
-      title:
-          'Zero-runtime CSS compilers cut mobile web bundle sizes by 40%',
-      description:
-          'Frontend engineering teams are adopting build-time styling architectures that dramatically speed up hydration on slower cellular networks.',
-      host: 'theverge.com',
-      avatarLetter: 'T',
-      avatarColor: const Color(0xFF111827),
-      category: 'Technology',
-    ),
-    _ExploreNewsItem(
-      date: DateTime(2026, 12, 26),
-      dateLabel: 'Dec 26',
-      imageUrl:
-          'https://images.unsplash.com/photo-1474487548417-781cb71495f3?auto=format&fit=crop&w=900&q=80',
-      title:
-          'High-speed rail corridor links three major coastal trade hubs',
-      description:
-          'The newly inaugurated electric rail line cuts freight transit times in half while lowering regional logistics emissions by 18% annually.',
-      host: 'ft.com',
-      avatarLetter: 'F',
-      avatarColor: const Color(0xFF0284C7),
-      category: 'Business',
-    ),
-    _ExploreNewsItem(
-      date: DateTime(2026, 12, 25),
-      dateLabel: 'Dec 25',
-      imageUrl:
-          'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=900&q=80',
-      title:
-          'Orbital observatory captures unprecedented detail of exoplanet clouds',
-      description:
-          'Astronomers confirmed water-vapor signatures in the upper atmosphere of a temperate rocky planet located 48 light-years from Earth.',
-      host: 'science.nasa.gov',
-      avatarLetter: 'S',
-      avatarColor: const Color(0xFF4F46E5),
-      category: 'Science',
-      bookmarked: true,
-    ),
-    _ExploreNewsItem(
-      date: DateTime(2026, 12, 24),
-      dateLabel: 'Dec 24',
-      imageUrl:
-          'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=900&q=80',
-      title:
-          'Lawmakers approve digital privacy safeguards for open AI models',
-      description:
-          'Bipartisan standards passed requiring clearer training-data disclosures and opt-out protections for independent creators and journalists.',
-      host: 'apnews.com',
-      avatarLetter: 'A',
-      avatarColor: const Color(0xFFBE123C),
-      category: 'General',
-    ),
-    _ExploreNewsItem(
-      date: DateTime(2026, 12, 23),
-      dateLabel: 'Dec 23',
-      imageUrl:
-          'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=900&q=80',
-      title:
-          'Global marathon record shattered on fast winter city course',
-      description:
-          'Ideal cool temperatures and steady pacing helped shave 21 seconds off the previous world mark in front of thousands of cheering spectators.',
-      host: 'espn.com',
-      avatarLetter: 'E',
-      avatarColor: const Color(0xFFE52D27),
-      category: 'Sports',
-    ),
-  ];
-
-  static final List<(String, String, DateTime?)> _stripDates = [
-    ('All', 'Dates', null),
-    ('Today', '29', DateTime(2026, 12, 29)),
-    ('Mon', '28', DateTime(2026, 12, 28)),
-    ('Sun', '27', DateTime(2026, 12, 27)),
-    ('Sat', '26', DateTime(2026, 12, 26)),
-    ('Fri', '25', DateTime(2026, 12, 25)),
-    ('Thu', '24', DateTime(2026, 12, 24)),
-    ('Wed', '23', DateTime(2026, 12, 23)),
-  ];
-
-  bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-
-  String _formatDate(DateTime d) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[d.month - 1]} ${d.day}, ${d.year}';
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+  List<(String, String, DateTime?)> _buildStripDates(DateTime today) {
+    final List<(String, String, DateTime?)> result = [('All', 'Dates', null)];
+    for (int offset = 0; offset < 7; offset++) {
+      final DateTime day = today.subtract(Duration(days: offset));
+      final String label = offset == 0 ? 'Today' : formatWeekdayShort(day);
+      result.add((label, '${day.day}', day));
+    }
+    return result;
+  }
+
+  Future<void> _pickDate(DateTime today) async {
+    final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate ?? _today,
+      initialDate: _selectedDate ?? today,
       firstDate: DateTime(2020, 1, 1),
-      lastDate: _today,
+      lastDate: today,
       helpText: 'Pick a date from archive',
-      builder: (context, child) {
+      builder: (BuildContext context, Widget? child) {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.light(
@@ -216,41 +72,97 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  void _openDetail(BuildContext context) {
+  void _resetFilters() {
+    _searchController.clear();
+    setState(() {
+      _selectedDate = null;
+      _selectedCategory = 'All';
+      _searchQuery = '';
+    });
+  }
+
+  void _openDetail(BuildContext context, NewsModel article) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DetailScreen()),
+      MaterialPageRoute(builder: (_) => DetailScreen(article: article)),
     );
+  }
+
+  void _shareArticle(BuildContext context, NewsModel article) {
+    Clipboard.setData(
+      ClipboardData(text: '${article.title} — ${article.url}'),
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Link copied to clipboard'),
+          duration: Duration(milliseconds: 1600),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   @override
   Widget build(BuildContext context) {
-    const categories = [
-      'All',
-      'General',
-      'Technology',
-      'Business',
-      'World',
-      'Sports',
-      'Science',
-      'Health',
-    ];
+    final NewsState newsState = ref.watch(newsControllerProvider);
+    final NewsController newsController =
+        ref.read(newsControllerProvider.notifier);
 
-    final filteredItems = _selectedDate == null
-        ? _allItems
-        : _allItems
-            .where((item) => _isSameDay(item.date, _selectedDate!))
-            .toList();
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final List<(String, String, DateTime?)> stripDates =
+        _buildStripDates(today);
+    final List<String> categories = buildAvailableCategories(newsState.articles);
 
-    final sectionTitle = _selectedDate == null
+    final String normalizedQuery = _searchQuery.trim().toLowerCase();
+    final String normalizedCategory = _selectedCategory.toLowerCase();
+
+    final List<NewsModel> filteredArticles = newsState.articles.where((article) {
+      if (_selectedDate != null) {
+        final DateTime? publishedDate = parsePublishedDateTime(article.published);
+        if (publishedDate == null ||
+            !isSameCalendarDay(publishedDate, _selectedDate!)) {
+          return false;
+        }
+      }
+
+      if (_selectedCategory != 'All') {
+        final bool matchesCategory = article.category
+            .map((String c) => c.toLowerCase())
+            .contains(normalizedCategory);
+        if (!matchesCategory) return false;
+      }
+
+      if (normalizedQuery.isNotEmpty) {
+        final String hostname = extractSourceHostname(article.url);
+        final String haystack = [
+          article.title,
+          article.description,
+          article.author ?? '',
+          hostname,
+          article.category.join(' '),
+        ].join(' ').toLowerCase();
+        if (!haystack.contains(normalizedQuery)) return false;
+      }
+
+      return true;
+    }).toList();
+
+    final String sectionTitle = _selectedDate == null
         ? 'Today & Past Editions'
-        : _isSameDay(_selectedDate!, _today)
-            ? 'Today · ${_formatDate(_selectedDate!)}'
-            : 'Edition · ${_formatDate(_selectedDate!)}';
+        : isSameCalendarDay(_selectedDate!, today)
+            ? 'Today · ${formatFullDate(_selectedDate!)}'
+            : 'Edition · ${formatFullDate(_selectedDate!)}';
 
-    final isCustomCalendarDate = _selectedDate != null &&
-        !_stripDates.any(
-          (entry) => entry.$3 != null && _isSameDay(entry.$3!, _selectedDate!),
+    final bool isCustomCalendarDate = _selectedDate != null &&
+        !stripDates.any(
+          (entry) =>
+              entry.$3 != null && isSameCalendarDay(entry.$3!, _selectedDate!),
         );
+
+    final bool hasActiveFilters = _selectedDate != null ||
+        _selectedCategory != 'All' ||
+        normalizedQuery.isNotEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -270,66 +182,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.only(left: 4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Explore',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.4,
-                                color: AppColors.ink,
-                                height: 1.15,
-                              ),
-                            ),
-                            Text(
-                              'Today & Past Editions',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.muted,
-                              ),
-                            ),
-                          ],
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Explore',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: AppColors.ink,
+                            height: 1.15,
+                          ),
                         ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
+                        Text(
+                          'Today & Past Editions',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.muted,
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: const Color(0xB3E5E7EB)),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.circle,
-                              size: 6,
-                              color: AppColors.emerald,
-                            ),
-                            SizedBox(width: 6),
-                            Text(
-                              '/v1/search · 598/600',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
 
@@ -349,25 +226,51 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ],
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.search_rounded,
                           size: 18,
                           color: Color(0xFF9CA3AF),
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            'Search today & past editions, domains...',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                          child: TextField(
+                            controller: _searchController,
+                            onChanged: (String value) {
+                              setState(() {
+                                _searchQuery = value;
+                              });
+                            },
+                            style: const TextStyle(
                               fontSize: 12.5,
-                              color: Color(0xFF9CA3AF),
+                              color: AppColors.ink,
+                            ),
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              border: InputBorder.none,
+                              hintText: 'Search today & past editions, domains...',
+                              hintStyle: TextStyle(
+                                fontSize: 12.5,
+                                color: Color(0xFF9CA3AF),
+                              ),
                             ),
                           ),
                         ),
+                        if (_searchQuery.isNotEmpty)
+                          GestureDetector(
+                            onTap: () {
+                              _searchController.clear();
+                              setState(() {
+                                _searchQuery = '';
+                              });
+                            },
+                            child: const Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: AppColors.muted,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -382,21 +285,21 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
-                              for (int i = 0; i < _stripDates.length; i++) ...[
+                              for (int i = 0; i < stripDates.length; i++) ...[
                                 if (i > 0) const SizedBox(width: 8),
                                 _DateStripItem(
-                                  day: _stripDates[i].$1,
-                                  numLabel: _stripDates[i].$2,
-                                  active: _stripDates[i].$3 == null
+                                  day: stripDates[i].$1,
+                                  numLabel: stripDates[i].$2,
+                                  active: stripDates[i].$3 == null
                                       ? _selectedDate == null
                                       : _selectedDate != null &&
-                                          _isSameDay(
-                                            _stripDates[i].$3!,
+                                          isSameCalendarDay(
+                                            stripDates[i].$3!,
                                             _selectedDate!,
                                           ),
                                   onTap: () {
                                     setState(() {
-                                      _selectedDate = _stripDates[i].$3;
+                                      _selectedDate = stripDates[i].$3;
                                     });
                                   },
                                 ),
@@ -406,7 +309,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      // Divider + Calendar Icon Button
                       Container(
                         height: 36,
                         width: 1,
@@ -415,7 +317,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ),
                       const SizedBox(width: 8),
                       GestureDetector(
-                        onTap: _pickDate,
+                        onTap: () => _pickDate(today),
                         child: Column(
                           children: [
                             Text(
@@ -480,8 +382,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           if (i > 0) const SizedBox(width: 8),
                           CategoryPill(
                             label: categories[i],
-                            active: i == 0,
+                            active: categories[i] == _selectedCategory,
                             compact: true,
+                            onTap: () {
+                              setState(() {
+                                _selectedCategory = categories[i];
+                              });
+                            },
                           ),
                         ],
                       ],
@@ -491,7 +398,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               ),
             ),
 
-            // News List (Current Date + Past Editions)
+            // Live News List (Current Date + Past Editions)
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
@@ -514,7 +421,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${filteredItems.length} ${filteredItems.length == 1 ? 'story' : 'stories'}',
+                          '${filteredArticles.length} ${filteredArticles.length == 1 ? 'story' : 'stories'}',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -524,7 +431,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ],
                     ),
                   ),
-                  if (filteredItems.isEmpty)
+                  if (filteredArticles.isEmpty)
                     Container(
                       padding: const EdgeInsets.symmetric(
                         vertical: 36,
@@ -552,7 +459,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            'No static stories for ${_formatDate(_selectedDate!)}',
+                            _selectedDate != null
+                                ? 'No stories for ${formatFullDate(_selectedDate!)}'
+                                : 'No matching stories yet',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 14,
@@ -561,46 +470,57 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          const Text(
-                            'Pick another date from the calendar or view all available editions.',
+                          Text(
+                            hasActiveFilters
+                                ? 'Try clearing your search, date, or category filter.'
+                                : 'Stories streamed from your WebSocket server will appear here.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.muted,
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          GestureDetector(
-                            onTap: () => setState(() => _selectedDate = null),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                gradient: AppColors.crimsonGradient,
-                                borderRadius: BorderRadius.circular(999),
-                                boxShadow: AppColors.crimsonShadow,
-                              ),
-                              child: const Text(
-                                'Show All Dates',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                          if (hasActiveFilters) ...[
+                            const SizedBox(height: 16),
+                            GestureDetector(
+                              onTap: _resetFilters,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: AppColors.crimsonGradient,
+                                  borderRadius: BorderRadius.circular(999),
+                                  boxShadow: AppColors.crimsonShadow,
+                                ),
+                                child: const Text(
+                                  'Reset Filters',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     )
                   else
-                    for (int i = 0; i < filteredItems.length; i++) ...[
+                    for (int i = 0; i < filteredArticles.length; i++) ...[
                       if (i > 0) const SizedBox(height: 12),
                       _ArchiveCard(
-                        item: filteredItems[i],
-                        onTap: () => _openDetail(context),
+                        article: filteredArticles[i],
+                        bookmarked: newsState.bookmarkedArticleIds
+                            .contains(filteredArticles[i].id),
+                        onBookmarkTap: () => newsController
+                            .toggleBookmark(filteredArticles[i].id),
+                        onShareTap: () =>
+                            _shareArticle(context, filteredArticles[i]),
+                        onTap: () =>
+                            _openDetail(context, filteredArticles[i]),
                       ),
                     ],
                 ],
@@ -611,32 +531,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
     );
   }
-}
-
-class _ExploreNewsItem {
-  const _ExploreNewsItem({
-    required this.date,
-    required this.dateLabel,
-    required this.imageUrl,
-    required this.title,
-    required this.description,
-    required this.host,
-    required this.avatarLetter,
-    required this.avatarColor,
-    required this.category,
-    this.bookmarked = false,
-  });
-
-  final DateTime date;
-  final String dateLabel;
-  final String imageUrl;
-  final String title;
-  final String description;
-  final String host;
-  final String avatarLetter;
-  final Color avatarColor;
-  final String category;
-  final bool bookmarked;
 }
 
 class _DateStripItem extends StatelessWidget {
@@ -701,16 +595,26 @@ class _DateStripItem extends StatelessWidget {
 
 class _ArchiveCard extends StatelessWidget {
   const _ArchiveCard({
-    required this.item,
+    required this.article,
+    required this.bookmarked,
+    required this.onBookmarkTap,
+    required this.onShareTap,
     required this.onTap,
   });
 
-  final _ExploreNewsItem item;
+  final NewsModel article;
+  final bool bookmarked;
+  final VoidCallback onBookmarkTap;
+  final VoidCallback onShareTap;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final isToday = item.dateLabel == 'Today';
+    final String dateLabel = formatDateBadgeLabel(article.published);
+    final bool isToday = dateLabel == 'Today';
+    final String hostname = extractSourceHostname(article.url);
+    final Color avatarColor = sourceAvatarColorForHost(hostname);
+    final String category = primaryCategoryLabel(article);
 
     return GestureDetector(
       onTap: onTap,
@@ -737,7 +641,7 @@ class _ArchiveCard extends StatelessWidget {
                 width: 86,
                 height: 86,
                 child: CurrentsNetworkImage(
-                  url: item.imageUrl,
+                  url: article.image ?? '',
                   compact: true,
                 ),
               ),
@@ -761,7 +665,7 @@ class _ArchiveCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          item.dateLabel,
+                          dateLabel,
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
@@ -772,26 +676,40 @@ class _ArchiveCard extends StatelessWidget {
                         ),
                       ),
                       const Spacer(),
-                      const Icon(
-                        Icons.share_outlined,
-                        size: 15,
-                        color: Color(0xFF9CA3AF),
+                      GestureDetector(
+                        onTap: onShareTap,
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(
+                          padding: EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.share_outlined,
+                            size: 15,
+                            color: Color(0xFF9CA3AF),
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        item.bookmarked
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_border_rounded,
-                        size: 17,
-                        color: item.bookmarked
-                            ? AppColors.crimsonStart
-                            : const Color(0xFF9CA3AF),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: onBookmarkTap,
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            bookmarked
+                                ? Icons.bookmark_rounded
+                                : Icons.bookmark_border_rounded,
+                            size: 17,
+                            color: bookmarked
+                                ? AppColors.crimsonStart
+                                : const Color(0xFF9CA3AF),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    item.title,
+                    article.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -803,7 +721,7 @@ class _ArchiveCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    item.description,
+                    article.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -816,15 +734,15 @@ class _ArchiveCard extends StatelessWidget {
                   Row(
                     children: [
                       SourceAvatar(
-                        letter: item.avatarLetter,
-                        color: item.avatarColor,
+                        letter: hostname[0].toUpperCase(),
+                        color: avatarColor,
                         size: 16,
                         fontSize: 8,
                       ),
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
-                          item.host,
+                          hostname,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -845,7 +763,7 @@ class _ArchiveCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        item.category,
+                        category,
                         style: const TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w500,

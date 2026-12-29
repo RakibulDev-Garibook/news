@@ -1,18 +1,44 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:news/common/app_colors.dart';
+import 'package:news/common/news_formatters.dart';
 import 'package:news/features/detail/detail_screen.dart';
+import 'package:news/model/news_model.dart';
+import 'package:news/core/news_controller.dart';
 
-class SavedScreen extends StatelessWidget {
+class SavedScreen extends ConsumerWidget {
   const SavedScreen({super.key});
 
-  void _openDetail(BuildContext context) {
+  void _openDetail(BuildContext context, NewsModel article) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DetailScreen()),
+      MaterialPageRoute(builder: (_) => DetailScreen(article: article)),
     );
   }
 
+  void _shareArticle(BuildContext context, NewsModel article) {
+    Clipboard.setData(
+      ClipboardData(text: '${article.title} — ${article.url}'),
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Link copied to clipboard'),
+          duration: Duration(milliseconds: 1600),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<NewsModel> savedArticles = ref.watch(
+      newsControllerProvider.select((state) => state.savedArticles),
+    );
+    final NewsController newsController =
+        ref.read(newsControllerProvider.notifier);
+
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: SafeArea(
@@ -47,64 +73,95 @@ class SavedScreen extends StatelessWidget {
                       gradient: AppColors.crimsonGradient,
                       borderRadius: BorderRadius.circular(999),
                     ),
-                    child: const Text(
-                      '3',
-                      style: TextStyle(
+                    child: Text(
+                      '${savedArticles.length}',
+                      style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                       ),
                     ),
                   ),
+                  const Spacer(),
+                  if (savedArticles.isNotEmpty)
+                    GestureDetector(
+                      onTap: newsController.clearAllBookmarks,
+                      child: const Text(
+                        'Clear all',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.crimsonStart,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
 
             // Saved Articles List
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
-                children: [
-                  _SavedArticleCard(
-                    imageUrl:
-                        'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=900&q=80',
-                    dateLabel: 'Dec 28',
-                    title:
-                        'Solid-state battery breakthroughs push EV range past 1,000 miles',
-                    host: 'techcrunch.com',
-                    avatarLetter: 'T',
-                    avatarColor: const Color(0xFF059669),
-                    category: 'Technology',
-                    onTap: () => _openDetail(context),
-                  ),
-                  const SizedBox(height: 12),
-                  _SavedArticleCard(
-                    imageUrl:
-                        'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=900&q=80',
-                    dateLabel: 'Dec 27',
-                    title:
-                        'Rapid blood screening detects early cardiac inflammation years ahead',
-                    host: 'statnews.com',
-                    avatarLetter: 'S',
-                    avatarColor: const Color(0xFF0284C7),
-                    category: 'Health',
-                    onTap: () => _openDetail(context),
-                  ),
-                  const SizedBox(height: 12),
-                  _SavedArticleCard(
-                    imageUrl:
-                        'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=900&q=80',
-                    dateLabel: 'Dec 25',
-                    title:
-                        'Orbital observatory captures unprecedented detail of exoplanet clouds',
-                    host: 'science.nasa.gov',
-                    avatarLetter: 'S',
-                    avatarColor: const Color(0xFF4F46E5),
-                    category: 'Science',
-                    onTap: () => _openDetail(context),
-                  ),
-                ],
-              ),
+              child: savedArticles.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(32, 0, 32, 100),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 64,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: const Color(0xCCE5E7EB),
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.bookmark_border_rounded,
+                                size: 30,
+                                color: Color(0xFFD1D5DB),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              'No saved articles yet',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Tap the bookmark icon on any story in Home or Explore to save it here.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.muted,
+                                height: 1.45,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
+                      itemCount: savedArticles.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      itemBuilder: (BuildContext context, int index) {
+                        final NewsModel article = savedArticles[index];
+                        return _SavedArticleCard(
+                          article: article,
+                          onRemoveTap: () =>
+                              newsController.toggleBookmark(article.id),
+                          onShareTap: () => _shareArticle(context, article),
+                          onTap: () => _openDetail(context, article),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -115,27 +172,24 @@ class SavedScreen extends StatelessWidget {
 
 class _SavedArticleCard extends StatelessWidget {
   const _SavedArticleCard({
-    required this.imageUrl,
-    required this.dateLabel,
-    required this.title,
-    required this.host,
-    required this.avatarLetter,
-    required this.avatarColor,
-    required this.category,
+    required this.article,
+    required this.onRemoveTap,
+    required this.onShareTap,
     required this.onTap,
   });
 
-  final String imageUrl;
-  final String dateLabel;
-  final String title;
-  final String host;
-  final String avatarLetter;
-  final Color avatarColor;
-  final String category;
+  final NewsModel article;
+  final VoidCallback onRemoveTap;
+  final VoidCallback onShareTap;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final String hostname = extractSourceHostname(article.url);
+    final Color avatarColor = sourceAvatarColorForHost(hostname);
+    final String dateLabel = formatDateBadgeLabel(article.published);
+    final String category = primaryCategoryLabel(article);
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -160,7 +214,10 @@ class _SavedArticleCard extends StatelessWidget {
               child: SizedBox(
                 width: 84,
                 height: 80,
-                child: CurrentsNetworkImage(url: imageUrl, compact: true),
+                child: CurrentsNetworkImage(
+                  url: article.image ?? '',
+                  compact: true,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -189,22 +246,36 @@ class _SavedArticleCard extends StatelessWidget {
                         ),
                       ),
                       const Spacer(),
-                      const Icon(
-                        Icons.share_outlined,
-                        size: 15,
-                        color: Color(0xFF9CA3AF),
+                      GestureDetector(
+                        onTap: onShareTap,
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(
+                          padding: EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.share_outlined,
+                            size: 15,
+                            color: Color(0xFF9CA3AF),
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      const Icon(
-                        Icons.bookmark_rounded,
-                        size: 17,
-                        color: AppColors.crimsonStart,
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: onRemoveTap,
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(
+                          padding: EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.bookmark_rounded,
+                            size: 17,
+                            color: AppColors.crimsonStart,
+                          ),
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    title,
+                    article.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -218,7 +289,7 @@ class _SavedArticleCard extends StatelessWidget {
                   Row(
                     children: [
                       SourceAvatar(
-                        letter: avatarLetter,
+                        letter: hostname[0].toUpperCase(),
                         color: avatarColor,
                         size: 16,
                         fontSize: 8,
@@ -226,7 +297,7 @@ class _SavedArticleCard extends StatelessWidget {
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
-                          host,
+                          hostname,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

@@ -1,29 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:news/common/app_colors.dart';
-import 'package:news/common/app_text_style.dart';
+import 'package:news/common/news_formatters.dart';
 import 'package:news/features/detail/detail_screen.dart';
+import 'package:news/model/news_model.dart';
+import 'package:news/core/news_controller.dart';
+import 'package:news/core/news_socket_service.dart';
+import 'package:news/core/news_state.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
-  void _openDetail(BuildContext context) {
+  void _openDetail(BuildContext context, NewsModel article) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DetailScreen()),
+      MaterialPageRoute(builder: (_) => DetailScreen(article: article)),
     );
   }
 
+  void _shareArticle(BuildContext context, NewsModel article) {
+    Clipboard.setData(
+      ClipboardData(text: '${article.title} — ${article.url}'),
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Link copied to clipboard'),
+          duration: Duration(milliseconds: 1600),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
   @override
-  Widget build(BuildContext context) {
-    const categories = [
-      'All',
-      'General',
-      'Technology',
-      'Business',
-      'World',
-      'Sports',
-      'Science',
-      'Health',
-    ];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final NewsState newsState = ref.watch(newsControllerProvider);
+    final NewsController newsController =
+        ref.read(newsControllerProvider.notifier);
+
+    final List<String> categories = buildAvailableCategories(newsState.articles);
+    final List<NewsModel> filteredArticles = newsState.filteredArticles;
+    final String todayLabel = formatMonthDay(DateTime.now());
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -32,6 +50,7 @@ class HomeScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 112),
           children: [
+            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
               child: Row(
@@ -53,14 +72,19 @@ class HomeScreen extends StatelessWidget {
                       color: AppColors.crimsonLight,
                       borderRadius: BorderRadius.circular(999),
                     ),
-                    child: const Text(
-                      'Dec 28',
-                      style: TextStyle(
+                    child: Text(
+                      todayLabel,
+                      style: const TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                         color: AppColors.crimsonStart,
                       ),
                     ),
+                  ),
+                  const Spacer(),
+                  _ConnectionStatusPill(
+                    status: newsState.connectionStatus,
+                    onTap: newsController.reconnect,
                   ),
                 ],
               ),
@@ -83,7 +107,9 @@ class HomeScreen extends StatelessWidget {
                       if (i > 0) const SizedBox(width: 8),
                       CategoryPill(
                         label: categories[i],
-                        active: i == 0,
+                        active: categories[i] == newsState.selectedCategory,
+                        onTap: () =>
+                            newsController.selectCategory(categories[i]),
                       ),
                     ],
                   ],
@@ -92,11 +118,11 @@ class HomeScreen extends StatelessWidget {
             ),
 
             // Latest Today Section Header
-            const Padding(
-              padding: EdgeInsets.fromLTRB(18, 14, 18, 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
               child: Row(
                 children: [
-                  Text(
+                  const Text(
                     'Latest Today',
                     style: TextStyle(
                       fontSize: 15.5,
@@ -104,10 +130,10 @@ class HomeScreen extends StatelessWidget {
                       color: AppColors.ink,
                     ),
                   ),
-                  Spacer(),
+                  const Spacer(),
                   Text(
-                    '5 stories',
-                    style: TextStyle(
+                    '${filteredArticles.length} ${filteredArticles.length == 1 ? 'story' : 'stories'}',
+                    style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: AppColors.muted,
@@ -117,91 +143,119 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
 
-            // Hero Overlay Story Card
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _HeroArticleCard(
-                imageUrl:
-                    'https://eng.belta.by/images/storage/news/with_archive/2026/000019_1798446026_191123_big.jpg',
-                host: 'eng.belta.by',
-                avatarLetter: 'E',
-                avatarColor: const Color(0xFFE52D27),
-                timeAgo: '2h ago',
-                category: 'GENERAL',
-                title:
-                    "Lukashenko to children at New Year's event: 'Take the future into your own hands'",
-                onTap: () => _openDetail(context),
+            if (filteredArticles.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _HomeEmptyState(
+                  selectedCategory: newsState.selectedCategory,
+                  connectionStatus: newsState.connectionStatus,
+                  onResetCategory: () => newsController.selectCategory('All'),
+                  onReconnect: newsController.reconnect,
+                ),
+              )
+            else ...[
+              // Hero Overlay Story Card (first article)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _HeroArticleCard(
+                  article: filteredArticles.first,
+                  bookmarked: newsState.bookmarkedArticleIds
+                      .contains(filteredArticles.first.id),
+                  onBookmarkTap: () =>
+                      newsController.toggleBookmark(filteredArticles.first.id),
+                  onShareTap: () =>
+                      _shareArticle(context, filteredArticles.first),
+                  onTap: () => _openDetail(context, filteredArticles.first),
+                ),
+              ),
+
+              if (filteredArticles.length > 1) ...[
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      for (int i = 1; i < filteredArticles.length; i++) ...[
+                        if (i > 1) const SizedBox(height: 16),
+                        _FeedArticleCard(
+                          article: filteredArticles[i],
+                          bookmarked: newsState.bookmarkedArticleIds
+                              .contains(filteredArticles[i].id),
+                          onBookmarkTap: () => newsController
+                              .toggleBookmark(filteredArticles[i].id),
+                          onShareTap: () =>
+                              _shareArticle(context, filteredArticles[i]),
+                          onTap: () =>
+                              _openDetail(context, filteredArticles[i]),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConnectionStatusPill extends StatelessWidget {
+  const _ConnectionStatusPill({
+    required this.status,
+    required this.onTap,
+  });
+
+  final WebSocketConnectionStatus status;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (String label, Color dotColor) = switch (status) {
+      WebSocketConnectionStatus.connected => ('Live', AppColors.emerald),
+      WebSocketConnectionStatus.connecting =>
+        ('Connecting', const Color(0xFFF59E0B)),
+      WebSocketConnectionStatus.reconnecting =>
+        ('Reconnecting', const Color(0xFFF59E0B)),
+      WebSocketConnectionStatus.disconnected =>
+        ('Offline', const Color(0xFF9CA3AF)),
+    };
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: const Color(0xCCE5E7EB)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0A111827),
+              blurRadius: 4,
+              offset: Offset(0, 1),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
               ),
             ),
-
-            const SizedBox(height: 16),
-
-            // Standard Today Feed Cards
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  _FeedArticleCard(
-                    imageUrl:
-                        'https://images.unsplash.com/photo-1529107386315-e1a2ed48a620?auto=format&fit=crop&w=900&q=80',
-                    host: 'reuters.com',
-                    avatarLetter: 'R',
-                    avatarColor: const Color(0xFF1D4ED8),
-                    timeAgo: '3h ago',
-                    category: 'WORLD',
-                    title:
-                        'A new wave of climate diplomacy reshapes global energy summits',
-                    description:
-                        'World leaders convened this morning to finalize accelerated clean-grid investment targets, focusing on cross-border renewable transmission lines and resilient urban infrastructure.',
-                    onTap: () => _openDetail(context),
-                  ),
-                  const SizedBox(height: 16),
-                  _FeedArticleCard(
-                    imageUrl:
-                        'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=900&q=80',
-                    host: 'techcrunch.com',
-                    avatarLetter: 'T',
-                    avatarColor: const Color(0xFF059669),
-                    timeAgo: '5h ago',
-                    category: 'TECHNOLOGY',
-                    title:
-                        'Solid-state battery breakthroughs push EV range past 1,000 miles',
-                    description:
-                        'Next-generation electrolytes maintain 94% charging efficiency in sub-zero trials, opening the door for commercial electric vehicles built for northern climates by late 2027.',
-                    bookmarked: true,
-                    onTap: () => _openDetail(context),
-                  ),
-                  const SizedBox(height: 16),
-                  _FeedArticleCard(
-                    imageUrl:
-                        'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=900&q=80',
-                    host: 'bloomberg.com',
-                    avatarLetter: 'B',
-                    avatarColor: const Color(0xFFD97706),
-                    timeAgo: '6h ago',
-                    category: 'BUSINESS',
-                    title:
-                        'Global markets rally as central banks signal steady rate outlook',
-                    description:
-                        'Equity indices across Asia, Europe, and North America posted steady gains today after policymakers highlighted balanced inflation metrics heading into the new fiscal year.',
-                    onTap: () => _openDetail(context),
-                  ),
-                  const SizedBox(height: 16),
-                  _FeedArticleCard(
-                    imageUrl:
-                        'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=900&q=80',
-                    host: 'bbc.com',
-                    avatarLetter: 'B',
-                    avatarColor: const Color(0xFF4F46E5),
-                    timeAgo: '8h ago',
-                    category: 'SPORTS',
-                    title:
-                        'Champions chase thrilling finish as late strike seals decisive win',
-                    description:
-                        'A disciplined high-pressing display in the second half turned the match around in front of a packed stadium, keeping title contenders ahead in the league standings.',
-                    onTap: () => _openDetail(context),
-                  ),
-                ],
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.muted,
               ),
             ),
           ],
@@ -211,51 +265,102 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _InlineCodeBadge extends StatelessWidget {
-  const _InlineCodeBadge({required this.text});
+class _HomeEmptyState extends StatelessWidget {
+  const _HomeEmptyState({
+    required this.selectedCategory,
+    required this.connectionStatus,
+    required this.onResetCategory,
+    required this.onReconnect,
+  });
 
-  final String text;
+  final String selectedCategory;
+  final WebSocketConnectionStatus connectionStatus;
+  final VoidCallback onResetCategory;
+  final VoidCallback onReconnect;
 
   @override
   Widget build(BuildContext context) {
+    final bool isConnecting =
+        connectionStatus == WebSocketConnectionStatus.connecting ||
+            connectionStatus == WebSocketConnectionStatus.reconnecting;
+    final bool isFiltered = selectedCategory != 'All';
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
       decoration: BoxDecoration(
-        color: AppColors.borderLight,
-        borderRadius: BorderRadius.circular(4),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.borderLight),
       ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 10.5,
-          fontFamily: 'monospace',
-          color: AppColors.ink,
-        ),
-      ),
-    );
-  }
-}
-
-class _BentoTile extends StatelessWidget {
-  const _BentoTile({required this.url, required this.onTap});
-
-  final String url;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AspectRatio(
-        aspectRatio: 4 / 3,
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.borderLight,
-            borderRadius: BorderRadius.circular(12),
+      child: Column(
+        children: [
+          if (isConnecting && !isFiltered)
+            const SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.6,
+                color: AppColors.crimsonStart,
+              ),
+            )
+          else
+            Container(
+              width: 48,
+              height: 48,
+              decoration: const BoxDecoration(
+                color: AppColors.crimsonLight,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.bolt_rounded,
+                size: 24,
+                color: AppColors.crimsonStart,
+              ),
+            ),
+          const SizedBox(height: 12),
+          Text(
+            isFiltered
+                ? 'No $selectedCategory stories yet'
+                : 'Waiting for live news',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: CurrentsNetworkImage(url: url, compact: true),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            isFiltered
+                ? 'Try switching back to All to see incoming live headlines.'
+                : 'New stories pushed from your WebSocket server will appear here automatically.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: 16),
+          GestureDetector(
+            onTap: isFiltered ? onResetCategory : onReconnect,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              decoration: BoxDecoration(
+                gradient: AppColors.crimsonGradient,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: AppColors.crimsonShadow,
+              ),
+              child: Text(
+                isFiltered ? 'Show All Stories' : 'Reconnect',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -263,27 +368,25 @@ class _BentoTile extends StatelessWidget {
 
 class _HeroArticleCard extends StatelessWidget {
   const _HeroArticleCard({
-    required this.imageUrl,
-    required this.host,
-    required this.avatarLetter,
-    required this.avatarColor,
-    required this.timeAgo,
-    required this.category,
-    required this.title,
+    required this.article,
+    required this.bookmarked,
+    required this.onBookmarkTap,
+    required this.onShareTap,
     required this.onTap,
   });
 
-  final String imageUrl;
-  final String host;
-  final String avatarLetter;
-  final Color avatarColor;
-  final String timeAgo;
-  final String category;
-  final String title;
+  final NewsModel article;
+  final bool bookmarked;
+  final VoidCallback onBookmarkTap;
+  final VoidCallback onShareTap;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final String hostname = extractSourceHostname(article.url);
+    final Color avatarColor = sourceAvatarColorForHost(hostname);
+    final String category = primaryCategoryLabel(article).toUpperCase();
+
     return GestureDetector(
       onTap: onTap,
       child: AspectRatio(
@@ -304,7 +407,7 @@ class _HeroArticleCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              CurrentsNetworkImage(url: imageUrl),
+              CurrentsNetworkImage(url: article.image ?? ''),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -323,9 +426,19 @@ class _HeroArticleCard extends StatelessWidget {
                 right: 12,
                 child: Row(
                   children: [
-                    _FrostedIconBtn(icon: Icons.share_outlined),
+                    _FrostedIconBtn(
+                      icon: Icons.share_outlined,
+                      onTap: onShareTap,
+                    ),
                     const SizedBox(width: 6),
-                    _FrostedIconBtn(icon: Icons.bookmark_border_rounded),
+                    _FrostedIconBtn(
+                      icon: bookmarked
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      iconColor:
+                          bookmarked ? AppColors.crimsonStart : Colors.white,
+                      onTap: onBookmarkTap,
+                    ),
                   ],
                 ),
               ),
@@ -339,7 +452,7 @@ class _HeroArticleCard extends StatelessWidget {
                     Row(
                       children: [
                         SourceAvatar(
-                          letter: avatarLetter,
+                          letter: hostname[0].toUpperCase(),
                           color: avatarColor,
                           size: 24,
                           fontSize: 10,
@@ -350,7 +463,7 @@ class _HeroArticleCard extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                host,
+                                hostname,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -361,7 +474,7 @@ class _HeroArticleCard extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                timeAgo,
+                                formatRelativeOrDate(article.published),
                                 style: const TextStyle(
                                   color: Color(0xCCFFFFFF),
                                   fontSize: 10,
@@ -392,7 +505,7 @@ class _HeroArticleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      title,
+                      article.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -414,52 +527,55 @@ class _HeroArticleCard extends StatelessWidget {
 }
 
 class _FrostedIconBtn extends StatelessWidget {
-  const _FrostedIconBtn({required this.icon});
+  const _FrostedIconBtn({
+    required this.icon,
+    this.iconColor = Colors.white,
+    required this.onTap,
+  });
 
   final IconData icon;
+  final Color iconColor;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: const Color(0x40FFFFFF),
-        shape: BoxShape.circle,
-        border: Border.all(color: const Color(0x4DFFFFFF)),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: const Color(0x40FFFFFF),
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0x4DFFFFFF)),
+        ),
+        child: Icon(icon, color: iconColor, size: 16),
       ),
-      child: Icon(icon, color: Colors.white, size: 16),
     );
   }
 }
 
 class _FeedArticleCard extends StatelessWidget {
   const _FeedArticleCard({
-    required this.imageUrl,
-    required this.host,
-    required this.avatarLetter,
-    required this.avatarColor,
-    required this.timeAgo,
-    required this.category,
-    required this.title,
-    required this.description,
-    this.bookmarked = false,
+    required this.article,
+    required this.bookmarked,
+    required this.onBookmarkTap,
+    required this.onShareTap,
     required this.onTap,
   });
 
-  final String imageUrl;
-  final String host;
-  final String avatarLetter;
-  final Color avatarColor;
-  final String timeAgo;
-  final String category;
-  final String title;
-  final String description;
+  final NewsModel article;
   final bool bookmarked;
+  final VoidCallback onBookmarkTap;
+  final VoidCallback onShareTap;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final String hostname = extractSourceHostname(article.url);
+    final Color avatarColor = sourceAvatarColorForHost(hostname);
+    final String category = primaryCategoryLabel(article).toUpperCase();
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -481,14 +597,17 @@ class _FeedArticleCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                SourceAvatar(letter: avatarLetter, color: avatarColor),
+                SourceAvatar(
+                  letter: hostname[0].toUpperCase(),
+                  color: avatarColor,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        host,
+                        hostname,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -499,7 +618,7 @@ class _FeedArticleCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        timeAgo,
+                        formatRelativeOrDate(article.published),
                         style: const TextStyle(
                           fontSize: 10.5,
                           color: AppColors.muted,
@@ -508,24 +627,39 @@ class _FeedArticleCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(
-                  Icons.share_outlined,
-                  size: 18,
-                  color: AppColors.muted,
+                GestureDetector(
+                  onTap: onShareTap,
+                  behavior: HitTestBehavior.opaque,
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.share_outlined,
+                      size: 18,
+                      color: AppColors.muted,
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 12),
-                Icon(
-                  bookmarked
-                      ? Icons.bookmark_rounded
-                      : Icons.bookmark_border_rounded,
-                  size: 19,
-                  color: bookmarked ? AppColors.crimsonStart : AppColors.muted,
+                const SizedBox(width: 6),
+                GestureDetector(
+                  onTap: onBookmarkTap,
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      bookmarked
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      size: 19,
+                      color:
+                          bookmarked ? AppColors.crimsonStart : AppColors.muted,
+                    ),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
             Text(
-              title,
+              article.title,
               style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
@@ -545,7 +679,7 @@ class _FeedArticleCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    CurrentsNetworkImage(url: imageUrl),
+                    CurrentsNetworkImage(url: article.image ?? ''),
                     Positioned(
                       left: 12,
                       bottom: 10,
@@ -575,7 +709,7 @@ class _FeedArticleCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              description,
+              article.description,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(

@@ -1,12 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:news/common/app_colors.dart';
+import 'package:news/common/news_formatters.dart';
+import 'package:news/model/news_model.dart';
+import 'package:news/core/news_controller.dart';
 
-class DetailScreen extends StatelessWidget {
-  const DetailScreen({super.key});
+class DetailScreen extends ConsumerWidget {
+  const DetailScreen({super.key, required this.article});
+
+  final NewsModel article;
+
+  void _copyToClipboard(BuildContext context, String text, String message) {
+    Clipboard.setData(ClipboardData(text: text));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(milliseconds: 1600),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final double topPadding = MediaQuery.of(context).padding.top;
+    final bool isBookmarked = ref.watch(
+      newsControllerProvider.select(
+        (state) => state.bookmarkedArticleIds.contains(article.id),
+      ),
+    );
+    final NewsController newsController =
+        ref.read(newsControllerProvider.notifier);
+
+    final String hostname = extractSourceHostname(article.url);
+    final String byline = displayArticleByline(article);
+    final Color avatarColor = sourceAvatarColorForHost(hostname);
+    final String categoryLabel = primaryCategoryLabel(article).toUpperCase();
+    final String languageLabel =
+        (article.language ?? 'en').trim().toUpperCase();
+    final DateTime? parsedDate = parsePublishedDateTime(article.published);
+    final String dateLabel = parsedDate != null
+        ? formatFullDate(parsedDate)
+        : (article.published.length >= 10
+            ? article.published.substring(0, 10)
+            : article.published);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -19,10 +59,7 @@ class DetailScreen extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  const CurrentsNetworkImage(
-                    url:
-                        'https://eng.belta.by/images/storage/news/with_archive/2026/000019_1798446026_191123_big.jpg',
-                  ),
+                  CurrentsNetworkImage(url: article.image ?? ''),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -50,12 +87,74 @@ class DetailScreen extends StatelessWidget {
                           onTap: () => Navigator.of(context).pop(),
                         ),
                         const Spacer(),
-                        const _OverlayCircleButton(
-                          icon: Icons.bookmark_border_rounded,
+                        _OverlayCircleButton(
+                          icon: isBookmarked
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          iconColor: isBookmarked
+                              ? AppColors.crimsonStart
+                              : Colors.white,
+                          onTap: () =>
+                              newsController.toggleBookmark(article.id),
                         ),
                         const SizedBox(width: 8),
-                        const _OverlayCircleButton(
+                        _OverlayCircleButton(
                           icon: Icons.share_outlined,
+                          onTap: () => _copyToClipboard(
+                            context,
+                            '${article.title} — ${article.url}',
+                            'Link copied to clipboard',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Category & Language Chips
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    bottom: 34,
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: AppColors.crimsonGradient,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            categoryLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0x33FFFFFF),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: const Color(0x4DFFFFFF)),
+                          ),
+                          child: Text(
+                            languageLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -78,9 +177,9 @@ class DetailScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Title
-                    const Text(
-                      "Lukashenko to children at New Year's event: 'Take the future into your own hands'",
-                      style: TextStyle(
+                    Text(
+                      article.title,
+                      style: const TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w800,
                         height: 1.32,
@@ -98,30 +197,32 @@ class DetailScreen extends StatelessWidget {
                           bottom: BorderSide(color: AppColors.borderLight),
                         ),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
                           SourceAvatar(
-                            letter: 'E',
-                            color: AppColors.crimsonStart,
+                            letter: byline[0].toUpperCase(),
+                            color: avatarColor,
                             size: 36,
                             fontSize: 14,
                           ),
-                          SizedBox(width: 10),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'eng.belta.by',
-                                  style: TextStyle(
+                                  byline,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.ink,
                                   ),
                                 ),
                                 Text(
-                                  '2026-12-28',
-                                  style: TextStyle(
+                                  dateLabel,
+                                  style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
                                     color: AppColors.muted,
@@ -136,9 +237,9 @@ class DetailScreen extends StatelessWidget {
                     const SizedBox(height: 16),
 
                     // Description Summary
-                    const Text(
-                      'I know that among you there are those who have found themselves in a very difficult life situation and grew up too early. To them I would like to say the following: take the future into your own hands. There is no other option, the Belarusian leader said.',
-                      style: TextStyle(
+                    Text(
+                      article.description,
+                      style: const TextStyle(
                         fontSize: 14.5,
                         height: 1.72,
                         color: AppColors.body,
@@ -146,33 +247,40 @@ class DetailScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 24),
 
-                    // Read Full Article Button
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      decoration: BoxDecoration(
-                        gradient: AppColors.crimsonGradient,
-                        borderRadius: BorderRadius.circular(999),
-                        boxShadow: AppColors.crimsonShadow,
+                    // Read Full Article Button (copies article URL)
+                    GestureDetector(
+                      onTap: () => _copyToClipboard(
+                        context,
+                        article.url,
+                        'Article URL copied to clipboard',
                       ),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Read Full Article',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          gradient: AppColors.crimsonGradient,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: AppColors.crimsonShadow,
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              'Read Full Article',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
-                          SizedBox(width: 8),
-                          Icon(
-                            Icons.open_in_new_rounded,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                        ],
+                            SizedBox(width: 8),
+                            Icon(
+                              Icons.open_in_new_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -190,11 +298,13 @@ class _OverlayCircleButton extends StatelessWidget {
   const _OverlayCircleButton({
     required this.icon,
     this.iconSize = 18,
+    this.iconColor = Colors.white,
     this.onTap,
   });
 
   final IconData icon;
   final double iconSize;
+  final Color iconColor;
   final VoidCallback? onTap;
 
   @override
@@ -209,39 +319,8 @@ class _OverlayCircleButton extends StatelessWidget {
           shape: BoxShape.circle,
           border: Border.all(color: const Color(0x4DFFFFFF)),
         ),
-        child: Icon(icon, color: Colors.white, size: iconSize),
+        child: Icon(icon, color: iconColor, size: iconSize),
       ),
-    );
-  }
-}
-
-class _MetaRow extends StatelessWidget {
-  const _MetaRow({required this.label, required this.trailing});
-
-  final String label;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
-            color: AppColors.muted,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: trailing,
-          ),
-        ),
-      ],
     );
   }
 }

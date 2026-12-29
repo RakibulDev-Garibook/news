@@ -1,4 +1,4 @@
-class News {
+class NewsModel {
   final String id;
   final String title;
   final String description;
@@ -10,7 +10,7 @@ class News {
   final List<String> sourceCategory;
   final String published;
 
-  News({
+  NewsModel({
     required this.id,
     required this.title,
     required this.description,
@@ -23,19 +23,29 @@ class News {
     required this.published,
   });
 
-  factory News.fromJson(Map<String, dynamic> json) {
-    return News(
-      id: json['id'] ?? '',
-      title: json['title'] ?? '',
-      description: json['description'] ?? '',
-      url: json['url'] ?? '',
-      author: json['author'],
-      image: json['image'],
-      language: json['language'],
-      category: List<String>.from(json['category'] ?? []),
-      sourceCategory: List<String>.from(json['source_category'] ?? []),
-      published: json['published'] ?? '',
+  factory NewsModel.fromJson(Map<String, dynamic> json) {
+    return NewsModel(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      description: (json['description'] ?? json['body'] ?? '').toString(),
+      url: (json['url'] ?? '').toString(),
+      author: json['author']?.toString(),
+      image: json['image']?.toString(),
+      language: json['language']?.toString(),
+      category: _parseStringList(json['category']),
+      sourceCategory: _parseStringList(json['source_category']),
+      published: (json['published'] ?? json['publishedAt'] ?? '').toString(),
     );
+  }
+
+  static List<String> _parseStringList(Object? rawValue) {
+    if (rawValue is List) {
+      return rawValue.map((Object? item) => item.toString()).toList();
+    }
+    if (rawValue is String && rawValue.trim().isNotEmpty) {
+      return <String>[rawValue.trim()];
+    }
+    return const <String>[];
   }
 
   Map<String, dynamic> toJson() {

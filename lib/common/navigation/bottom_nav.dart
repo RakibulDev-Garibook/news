@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:news/common/app_colors.dart';
 import 'package:news/features/explore/explore_screen.dart';
 import 'package:news/features/home/home_screen.dart';
 import 'package:news/features/saved/saved_screen.dart';
+import 'package:news/core/news_controller.dart';
 
-class BottomNav extends StatefulWidget {
+class BottomNav extends ConsumerStatefulWidget {
   const BottomNav({super.key, this.initialIndex = 0});
   final int initialIndex;
 
   @override
-  State<BottomNav> createState() => _BottomNavState();
+  ConsumerState<BottomNav> createState() => _BottomNavState();
 }
 
-class _BottomNavState extends State<BottomNav> {
+class _BottomNavState extends ConsumerState<BottomNav> {
   late int _currentIndex = widget.initialIndex;
 
   void _switchTab(int index) {
@@ -29,6 +31,10 @@ class _BottomNavState extends State<BottomNav> {
 
   @override
   Widget build(BuildContext context) {
+    final int savedCount = ref.watch(
+      newsControllerProvider.select((state) => state.bookmarkedArticleIds.length),
+    );
+
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: Stack(
@@ -71,6 +77,7 @@ class _BottomNavState extends State<BottomNav> {
                         icon: Icons.bookmark_border_rounded,
                         activeIcon: Icons.bookmark_rounded,
                         label: 'Saved',
+                        badgeCount: savedCount > 0 ? savedCount : null,
                         active: _currentIndex == 2,
                         onTap: () => _switchTab(2),
                       ),
@@ -133,6 +140,28 @@ class _NavPillItem extends StatelessWidget {
                 color: active ? Colors.white : AppColors.muted,
               ),
             ),
+            if (badgeCount != null && badgeCount! > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                decoration: BoxDecoration(
+                  color: active ? Colors.white : null,
+                  gradient: active ? null : AppColors.crimsonGradient,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '$badgeCount',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: active ? AppColors.crimsonStart : Colors.white,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
